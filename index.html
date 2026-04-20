@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>藥師績效點值計算系統</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --bg:#f4f2ee;--surface:#fff;--surface2:#f9f8f5;--border:#e4e0d8;--border2:#ccc8be;
+  --text:#18170f;--text2:#6a6658;--text3:#a09d93;
+  --blue:#1d5c96;--blue-bg:#eaf2fb;--blue-mid:#4a86c2;
+  --green:#2d7a50;--green-bg:#eaf5ef;
+  --amber:#b07820;--amber-bg:#fdf5e0;
+  --red:#a83030;--red-bg:#faeaea;
+  --r:10px;--rs:6px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Noto Sans TC',system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+
+/* Layout */
+.app{display:flex;min-height:100vh}
+.sidebar{width:200px;flex-shrink:0;background:var(--text);color:#f0ede6;display:flex;flex-direction:column;padding:0}
+.logo{padding:20px 16px 16px;border-bottom:1px solid rgba(255,255,255,.1)}
+.logo-title{font-size:15px;font-weight:700;color:#fff;letter-spacing:.02em}
+.logo-sub{font-size:11px;color:rgba(255,255,255,.4);margin-top:3px}
+.nav{padding:12px 0;flex:1}
+.nav-item{display:flex;align-items:center;gap:10px;padding:10px 16px;font-size:13px;color:rgba(255,255,255,.6);cursor:pointer;transition:all .15s;border-left:3px solid transparent}
+.nav-item:hover{color:#fff;background:rgba(255,255,255,.06)}
+.nav-item.active{color:#fff;background:rgba(255,255,255,.1);border-left-color:#6aabf0}
+.nav-icon{font-size:15px;width:20px;text-align:center}
+.main{flex:1;overflow:auto}
+.page{display:none;padding:28px 32px;max-width:1100px}
+.page.active{display:block}
+
+/* Typography */
+.page-title{font-size:22px;font-weight:700;margin-bottom:4px}
+.page-sub{font-size:13px;color:var(--text2);margin-bottom:24px}
+
+/* Cards */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:20px}
+.card+.card{margin-top:14px}
+.card-title{font-size:13px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px}
+
+/* Upload zone */
+.upload-zone{border:2px dashed var(--border2);border-radius:var(--r);padding:40px 24px;text-align:center;cursor:pointer;transition:all .2s;background:var(--surface2)}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--blue-mid);background:var(--blue-bg)}
+.upload-icon{font-size:32px;margin-bottom:10px}
+.upload-label{font-size:14px;font-weight:600;color:var(--text);margin-bottom:4px}
+.upload-hint{font-size:12px;color:var(--text3)}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:var(--rs);border:1px solid var(--border2);background:var(--surface);font-size:13px;font-weight:500;cursor:pointer;color:var(--text);transition:all .15s}
+.btn:hover{background:var(--surface2);border-color:var(--border2)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+.btn-primary:hover{background:#1a5289;border-color:#1a5289}
+.btn-success{background:var(--green);color:#fff;border-color:var(--green)}
+.btn-success:hover{background:#256843}
+.btn-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+/* Badges */
+.badge{display:inline-flex;align-items:center;font-size:11px;padding:2px 8px;border-radius:99px;font-weight:500}
+.badge-blue{background:var(--blue-bg);color:var(--blue)}
+.badge-green{background:var(--green-bg);color:var(--green)}
+.badge-amber{background:var(--amber-bg);color:var(--amber)}
+.badge-red{background:var(--red-bg);color:var(--red)}
+
+/* Stats */
+.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:16px}
+.stat-label{font-size:11px;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+.stat-val{font-size:26px;font-weight:700;color:var(--text)}
+.stat-sub{font-size:11px;color:var(--text3);margin-top:2px}
+
+/* Table */
+.tbl-wrap{border:1px solid var(--border);border-radius:var(--r);overflow:hidden}
+.tbl-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+thead th{background:var(--surface2);padding:10px 12px;text-align:left;font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--border);white-space:nowrap}
+tbody td{padding:9px 12px;border-bottom:1px solid var(--border);color:var(--text);vertical-align:middle}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:var(--surface2)}
+.td-name{font-weight:600}
+.td-pts{font-weight:700;color:var(--blue)}
+.td-warn{color:var(--amber)}
+
+/* Input */
+input[type=text],input[type=number],select{font-size:13px;padding:6px 10px;border:1px solid var(--border2);border-radius:var(--rs);background:var(--surface);color:var(--text);outline:none;width:100%}
+input:focus,select:focus{border-color:var(--blue-mid);box-shadow:0 0 0 3px rgba(29,92,150,.1)}
+.input-sm{padding:5px 8px;font-size:12px;width:80px}
+
+/* Point table */
+.pt-row{display:grid;grid-template-columns:1fr 90px 75px 28px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--border)}
+.pt-row:last-child{border:none}
+.pt-hdr{font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;display:grid;grid-template-columns:1fr 90px 75px 28px;gap:8px;padding:0 0 8px;border-bottom:1px solid var(--border);margin-bottom:4px}
+.del-btn{background:none;border:none;cursor:pointer;color:var(--text3);font-size:13px;padding:2px;border-radius:4px}
+.del-btn:hover{color:var(--red);background:var(--red-bg)}
+.search-wrap{position:relative;margin-bottom:12px}
+.search-wrap input{padding-left:32px}
+.search-icon{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text3);font-size:14px;pointer-events:none}
+
+/* Tabs */
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--border);margin-bottom:20px}
+.tab{padding:10px 18px;font-size:13px;font-weight:500;cursor:pointer;color:var(--text2);border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .15s}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--blue);border-bottom-color:var(--blue)}
+
+/* Adjust table inputs */
+.adj-input{width:70px;text-align:center;padding:4px 6px;font-size:12px}
+
+/* History */
+.hist-row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--border)}
+.hist-row:last-child{border:none}
+.hist-name{font-weight:600;font-size:13px}
+.hist-meta{font-size:12px;color:var(--text2);margin-top:2px}
+
+/* Unmatched tag */
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--amber-bg);color:var(--amber);margin:1px}
+
+/* Status bar */
+.status{font-size:12px;color:var(--text2);padding:8px 0;min-height:28px}
+.status.err{color:var(--red)}
+.status.ok{color:var(--green)}
+
+/* Step indicator */
+.steps{display:flex;gap:0;margin-bottom:24px}
+.step{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text3)}
+.step.done .step-num{background:var(--green);color:#fff}
+.step.active .step-num{background:var(--blue);color:#fff}
+.step-num{width:22px;height:22px;border-radius:50%;background:var(--border);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex-shrink:0}
+.step-line{flex:1;height:1px;background:var(--border);margin:0 8px}
+.step.done .step-line{background:var(--green)}
+
+/* Empty state */
+.empty{text-align:center;padding:48px 0;color:var(--text3)}
+.empty-icon{font-size:36px;margin-bottom:10px}
+.empty-text{font-size:14px}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="logo">
+      <div class="logo-title">藥師績效系統</div>
+      <div class="logo-sub">月點值與時數計算</div><div style="font-size:10px;color:rgba(255,255,255,.25);margin-top:6px">許文馨製作</div>
+    </div>
+    <nav class="nav">
+      <div class="nav-item active" data-page="upload" onclick="nav(this,'upload')">
+        <span class="nav-icon">📤</span>上傳班表
+      </div>
+      <div class="nav-item" data-page="adjust" onclick="nav(this,'adjust')">
+        <span class="nav-icon">✏️</span>調整時數
+      </div>
+      <div class="nav-item" data-page="result" onclick="nav(this,'result')">
+        <span class="nav-icon">📊</span>計算結果
+      </div>
+      <div class="nav-item" data-page="points" onclick="nav(this,'points')">
+        <span class="nav-icon">⚙️</span>點值管理
+      </div>
+      <div class="nav-item" data-page="history" onclick="nav(this,'history')">
+        <span class="nav-icon">🗂</span>歷史紀錄
+      </div>
+    </nav>
+  </div>
+
+  <!-- Main -->
+  <div class="main">
+
+    <!-- Page: Upload -->
+    <div class="page active" id="page-upload">
+      <div class="page-title">上傳班表</div>
+      <div class="page-sub">上傳藥師月班表 Excel 檔，系統自動讀取所有人員班別並計算點值</div>
+
+      <div class="steps">
+        <div class="step active" id="step1"><div class="step-num">1</div><span>上傳班表</span></div>
+        <div class="step-line"></div>
+        <div class="step" id="step2"><div class="step-num">2</div><span>調整時數</span></div>
+        <div class="step-line"></div>
+        <div class="step" id="step3"><div class="step-num">3</div><span>查看結果</span></div>
+      </div>
+
+      <div class="card">
+        <div class="upload-zone" id="dropzone"
+          onclick="document.getElementById('fileInput').click()"
+          ondragover="e=>{e.preventDefault();document.getElementById('dropzone').classList.add('drag')}"
+          ondragleave="document.getElementById('dropzone').classList.remove('drag')"
+          ondrop="handleDrop(event)">
+          <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none" onchange="handleFile(event)">
+          <div class="upload-icon">📂</div>
+          <div class="upload-label">點擊選擇或拖曳班表檔案</div>
+          <div class="upload-hint">支援 .xlsx 格式 ｜ 自動偵測「確定版」工作表</div>
+        </div>
+        <div class="status" id="upload-status"></div>
+      </div>
+
+      <div id="file-info-card" style="display:none">
+        <div class="card">
+          <div class="card-title">檔案資訊</div>
+          <div id="file-meta" style="font-size:13px;color:var(--text2);margin-bottom:14px"></div>
+          <div id="warn-box" style="font-size:12px;color:var(--amber);margin-bottom:12px;max-height:60px;overflow:auto"></div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="parse-btn" onclick="parseAndGo()">解析班表並繼續 →</button>
+            <button class="btn" onclick="clearFile()">重新選擇</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Page: Adjust -->
+    <div class="page" id="page-adjust">
+      <div class="page-title">調整時數</div>
+      <div class="page-sub">為每位人員輸入當月積加/積減時數（選填，不填則計為0）</div>
+      <div class="card">
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr>
+              <th>#</th><th>姓名</th><th>計算工時(h)</th>
+              <th>積加時數(h)</th><th>積減時數(h)</th>
+              <th>確實上班時數(h)</th>
+            </tr></thead>
+            <tbody id="adjust-tbody"></tbody>
+          </table>
+        </div>
+        <div class="btn-row" style="margin-top:14px">
+          <button class="btn btn-primary" onclick="goToResult()">確認並查看結果 →</button>
+          <button class="btn" onclick="nav(document.querySelector('[data-page=upload]'),'upload')">← 返回上傳</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Page: Result -->
+    <div class="page" id="page-result">
+      <div class="page-title">計算結果</div>
+      <div class="page-sub" id="result-meta">尚未計算</div>
+
+      <div class="stats-grid" id="stats-grid" style="display:none">
+        <div class="stat-card"><div class="stat-label">人數</div><div class="stat-val" id="s-count">0</div></div>
+        <div class="stat-card"><div class="stat-label">總點值合計</div><div class="stat-val" id="s-total">0</div></div>
+        <div class="stat-card"><div class="stat-label">平均點值</div><div class="stat-val" id="s-avg">0</div></div>
+        <div class="stat-card"><div class="stat-label">最高點值</div><div class="stat-val" id="s-max">0</div><div class="stat-sub" id="s-max-name"></div></div>
+      </div>
+
+      <div class="card" id="result-card" style="display:none">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px">
+          <div class="search-wrap" style="margin:0;width:220px">
+            <span class="search-icon">🔍</span>
+            <input type="text" placeholder="搜尋姓名..." id="search-person" oninput="renderResultTable()">
+          </div>
+          <div class="btn-row">
+            <button class="btn" onclick="exportCSV()">匯出 CSV</button>
+            <button class="btn btn-success" onclick="exportExcel()">匯出 Excel ↓</button>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <div class="tbl-scroll">
+            <table>
+              <thead><tr>
+                <th>#</th>
+                <th>姓名</th>
+                <th>計算工時(h)</th>
+                <th>積加時數(h)</th>
+                <th>積減時數(h)</th>
+                <th>確實上班時數(h)</th>
+                <th>月總點值</th>
+                <th>未匹配班別</th>
+              </tr></thead>
+              <tbody id="result-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div id="result-empty" class="empty">
+        <div class="empty-icon">📊</div>
+        <div class="empty-text">尚未計算，請先上傳班表</div>
+      </div>
+
+      <!-- 心靈洗滌假統計 -->
+      <div class="card" id="spirit-card" style="display:none;margin-top:14px">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+          <span style="font-size:18px">🌿</span>
+          <div>
+            <div style="font-weight:600;font-size:14px">心靈洗滌假統計</div>
+            <div style="font-size:12px;color:var(--text2)" id="spirit-count-label"></div>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>#</th><th>姓名</th><th>請假日期區間</th><th>天數</th></tr></thead>
+            <tbody id="spirit-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    <!-- 未匹配班別彙總 -->
+      <div class="card" id="unmatched-card" style="display:none;margin-top:14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px">
+          <div style="display:flex;align-items:center;gap:10px">
+            <span style="font-size:18px">⚠️</span>
+            <div>
+              <div style="font-weight:600;font-size:14px">未匹配班別清單</div>
+              <div style="font-size:12px;color:var(--text2)">以下班別在點值表中找不到，計為 0 點。請至「點值管理」新增或確認是否正確。</div>
+            </div>
+          </div>
+          <button class="btn btn-primary" onclick="goAddPoints()" style="font-size:12px">前往點值管理新增 →</button>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>#</th><th>班別代碼</th><th>出現次數</th><th>操作</th></tr></thead>
+            <tbody id="unmatched-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Page: Points -->
+    <div class="page" id="page-points">
+      <div class="page-title">點值管理</div>
+      <div class="page-sub">管理工作點對照表，修改後下次計算自動套用</div>
+
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-title">新增班別</div>
+        <div style="display:grid;grid-template-columns:1fr 100px 80px auto;gap:8px;align-items:end">
+          <div><div style="font-size:11px;color:var(--text2);margin-bottom:4px">班別名稱</div><input type="text" id="new-shift" placeholder="如 SA9"></div>
+          <div><div style="font-size:11px;color:var(--text2);margin-bottom:4px">點值</div><input type="number" id="new-pts" placeholder="0.00" step="0.0001" min="0"></div>
+          <div><div style="font-size:11px;color:var(--text2);margin-bottom:4px">時數(h)</div><input type="number" id="new-hrs" placeholder="8" step="0.5" min="0"></div>
+          <button class="btn btn-primary" onclick="addShift()" style="margin-top:0;align-self:end">新增</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+          <div class="search-wrap" style="margin:0;width:220px">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="search-shift" placeholder="搜尋班別..." oninput="renderPointTable()">
+          </div>
+          <div class="btn-row">
+            <span id="pt-count" style="font-size:12px;color:var(--text3)"></span>
+            <button class="btn" onclick="exportPoints()">匯出點值表</button>
+            <label class="btn" style="cursor:pointer">匯入點值表<input type="file" accept=".json" style="display:none" onchange="importPoints(event)"></label>
+            <button class="btn" onclick="resetPoints()" style="color:var(--red)">重設預設</button>
+          </div>
+        </div>
+        <div class="pt-hdr"><span>班別</span><span>點值</span><span>時數(h)</span><span></span></div>
+        <div id="point-list" style="max-height:500px;overflow-y:auto"></div>
+      </div>
+    </div>
+
+    <!-- Page: History -->
+    <div class="page" id="page-history">
+      <div class="page-title">歷史紀錄</div>
+      <div class="page-sub">最近 12 次計算結果自動儲存於瀏覽器</div>
+      <div class="card">
+        <div id="history-list">
+          <div class="empty"><div class="empty-icon">🗂</div><div class="empty-text">尚無紀錄</div></div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /app -->
+
+<script>
+// ===================== POINT MAP =====================
+const BUILTIN_POINTS = {"OFF":[0,0],"留停":[0,0],"產假":[0,0],"年休":[0,0],"喪假":[0,0],"婚假":[0,0],"病假":[0,0],"事假":[0,0],"產檢":[0,0],"公假":[0,8],"陪產假":[0,0],"教召":[0,0],"家庭照顧假":[0,0],"生理假":[0,0],"颱風假":[0,0],"藥庫":[0,8],"大夜":[0.875,10],"大夜(T)":[0.875,10],"大夜(t)":[0.875,10],"★8'-12' A0/行政":[1.05,4],"★8'-12' E2":[0.9,4],"★8-12 B1":[0.9,4],"★8-12 B4":[0.75,4],"★9-13 D9":[0.6,4],"★9-13 D3":[0.9,4],"★9-13 D5":[0.75,4],"★10-14 DU4":[0.9,4],"★8-12 BU7":[0.9,4],"★9-13 D6(+)":[0.65625,4],"★8'-12' E9":[0.6,4],"★8-12 B8":[0.6,4],"★9-13 D0":[1.05,4],"★8-16":[1.8,8],"★8-14":[1.35,6],"★9-13":[0.9,4],"★8'-12' SE5":[1.05,4],"★9'-13' SF8":[1.05,4],"★9-13 SD1":[1.35,4],"★9-13 SD0":[1.05,4],"★10-14 SF4":[0.9,4],"★11-15 SF7":[0.9,4],"★11-15 SF9":[0.9,4],"★8-16' SB8(+)":[1.8,8],"★8-16' SB9(+)":[1.8,8],"★8'-12' SE7(+)":[0.9,4],"★7'-11' SB7":[0.9,4],"★8'-12' Chemo":[0.75,4],"★8'-12' E1(+)":[0.9,4],"★8'-12' CHEMO":[0.75,4],"8-12 B1":[0.3,4],"8-12 B0":[0.35,4],"9-13 D0":[0.35,4],"8-12 S0":[0.35,4],"8'-12' E9":[0.2,4],"9-13 F1":[0.3,4],"9-13 D1":[0.3,4],"9-13 D2":[0.3,4],"9-13 D3":[0.3,4],"9-13 D4":[0.25,4],"9-13 D5":[0.25,4],"9-13 D6":[0.25,4],"9-13 D8":[0.225,4],"9-13 D9":[0.2,4],"9-13 D7":[0.2,4],"9-13 DU7":[0.2125,4],"8-12 B4":[0.25,4],"8'-12' E5":[0.25,4],"8'-12' E7":[0.2,4],"8'-12' E8":[0.2,4],"8'-12' E2":[0.3,4],"8-12 B8":[0.6,4],"8-12 E7":[0.2,4],"8'-12' SE1":[0.45,4],"8-12 BU7":[0.3,4],"8'-12' SA1":[0.45,4],"8'-12' SE9":[0.3,4],"9-13 SD8":[0.3,4],"9-13 SD0":[0.35,4],"8-12 SB0":[0.35,4],"B0":[0.7,8],"D0":[0.7,8],"S0":[0.7,8],"B0(T)":[0.7,8],"D0(t)":[0.7,8],"B1":[0.5,8],"B1(T)":[0.5,8],"B1(t)":[0.5,8],"B8":[0.4,8],"B8(T)":[0.4,8],"B8(t)":[0.4,8],"BU7":[0.6,8],"BU7(T)":[0.6,8],"BU7(t)":[0.6,8],"C8":[0.4,8],"C8(T)":[0.4,8],"D1":[0.55,8],"D2":[0.6,8],"D3":[0.55,8],"D3(T)":[0.55,8],"D4":[0.55625,8],"D4/餐包":[0.45,8],"DU4":[0.6,8],"DU4(T)":[0.6,8],"DU7/NH7":[0.413,8],"D5":[0.5,8],"D5(T)":[0.5,8],"D5(t)":[0.5,8],"D6":[0.55,8],"D6(T)":[0.55,8],"D6(t)":[0.55,8],"D7":[0.5,8],"D7(T)":[0.5,8],"D7(t)":[0.5,8],"D8":[0.525,8],"D9":[0.4,8],"D9(T)":[0.4,8],"D9(t)":[0.4,8],"E1":[0.6,8],"E1(T)":[0.6,8],"E1(t)":[0.6,8],"E2":[0.6,8],"E2(CD)":[0.6,8],"E5":[0.55,8],"E5(T)":[0.55,8],"E7":[0.4,8],"E8":[0.4,8],"E8(T)":[0.4,8],"E9":[0.4,8],"E9(T)":[0.4,8],"E9(t)":[0.4,8],"F1":[0.5375,8],"化療審核":[0.6,8],"化療審核(T)":[0.6,8],"化療調配":[0.5,8],"化療調配(T)":[0.5,8],"TPN":[0.6,8],"總值":[0,8],"臨床PM":[0.2,4],"臨床":[0.4,8],"藥門/臨床":[0.4,8],"藥門PM":[0.4,4],"AM/臨床":[0.2,4],"藥庫PM":[0,4],"行政":[0.4,8],"行政PM":[0.2,4],"R0":[0.7,8],"R1":[0.6,8],"R1(T)":[0.6,8],"R1(t)":[0.6,8],"R2":[0.55,8],"R3":[0.5,8],"R4":[0.5,8],"R5/餐包":[0.5,8],"R5/交車":[0.5,8],"R5":[0.4,8],"DI":[0.65,8],"DI(T)":[0.65,8],"TPN/ADC":[0.6,8],"仁愛輕安/ADC":[0.5,8],"仁愛輕安":[0.4,8],"B4":[0.55,8],"TPN PM":[0.3,4],"B4/餐包":[0.45,8],"巡診":[1,8],"13-22A":[0.6,8],"17'-22A":[0.3375,4.5],"12-21B":[0.5,8],"13-22C":[0.6,8],"17'-22C":[0.3375,4.5],"13-22D":[0.4,8],"17'-22D":[0.225,4.5],"13-22 C0":[0.7,8],"17'-22 C0":[0.39375,4.5],"13-22E":[0.525,8],"17'-22E":[0.3375,4.5],"13-22F":[0.6,8],"17'-22F":[0.3375,4.5],"13-22G":[0.6,8],"12-21H":[0.6,8],"13-22H":[0.6,8],"14-22":[1.8,8],"13-21":[1.8,8],"16-22":[1.35,6],"16-22(T)":[1.35,6],"★16-22":[1.35,6],"★14-22":[1.8,8],"13-21(T)":[1.8,8],"13-21(t)":[1.8,8],"8-14":[1.35,6],"SB0":[0.7,8],"SD0":[0.7,8],"SB7":[0.5625,8],"SE7":[0.6,8],"SE4 (W12)":[0.7,8],"SE4 (W45)":[0.6625,8],"SF4":[0.53125,8],"SF7":[0.5,8],"SD7":[0.75,8],"SA9":[0.35,8],"SE5":[0.7,8],"SD6":[0.7,8],"SA1":[0.75,8],"SE4":[0.6625,8],"SF6":[0.5,8],"SF9":[0.5,8],"SF8":[0.53125,8],"SC7":[0,8],"SA0":[0,8],"8-16' SA0":[1.95,8],"8-16' SB8(+)":[1.8,8],"8-16' SB9 (+)":[1.8,8],"8-16'(+) SB4":[1.8,8],"7'-16 SC7":[1.8,8],"9'-18 SD7":[0.75,9],"9-13 SA9":[0.175,4],"9-13 SD7":[0.375,4],"10-14 DU4":[0.9,4],"10-14 SF4":[0.9,4],"10-14 SF9":[0.9,4],"10-19中藥支援":[0.6,8],"9'-18中藥支援":[0.6,8],"中藥支援":[0.6,8],"8'-12' A0/行政":[1.05,4],"DU7":[0.413,8],"SD8/藥庫":[0.3,4],"SE9/藥庫":[0.3,4],"仁愛之家/17'-22C":[0.3375,4.5],"仁愛之家/17'-22F":[0.3375,4.5],"藥門/PM":[0.4,4],"8'-12'R4":[0.25,4],"8'-12' 仁愛輕安":[0.45,4],"8-12 藥庫B":[0,4],"8'-12' 藥庫A":[0,4],"D4/發藥":[0.55625,8],"D4/交車":[0.55625,8],"D4/中藥支援":[0.55,8],"D4/中藥":[0.55,8],"D4/R4":[0.5,8],"B4/代13-22A":[0.55,8],"B4/代13-22C":[0.55,8],"B4/代13-22F":[0.55,8],"B4/發藥":[0.55,8],"B4/交車":[0.55,8],"B4/BU7":[0.55,8],"E1 CD":[0.6,8],"E1(CD)":[0.6,8],"D6/餐包":[0.55,8],"SA1/藥庫":[0.75,8],"藥庫B":[0,8],"藥庫A":[0,8],"藥庫D":[0,8],"藥庫B(T)":[0,8],"藥庫A  二院":[0,8],"R3/ADC":[0.5,8],"R3/查房":[0.5,8],"TPN/交車":[0.6,8],"R1/TDM":[0.6,8],"R2(CD)":[0.55,8],"D1/藥庫":[0.3,8],"E7/行政":[0.4,8],"D0/D6":[0.65,8],"D9(T)":[0.4,8],"13-22A(颱)":[1.8,8],"13-22C(颱)":[1.8,8],"8-12 BU7(T)(颱)":[0.9,4],"8'-12' E1(颱)":[0.9,4],"9-13 SD8(颱)":[0.9,4],"B0(颱)":[2.1,8],"B1(颱)":[1.5,8],"B4/發藥(颱)":[1.65,8],"BU7(t)(颱)":[1.8,8],"D0(颱)":[2.1,8],"D3(颱)":[1.65,8],"D6(颱)":[1.65,8],"D7(T)/BU7(T)(颱)":[1.5,8],"D9(T)(颱)":[1.2,8],"DI(颱)":[1.95,8],"DU4(颱)":[1.8,8],"DU7/NH7(颱)":[1.239,8],"E2(颱)":[1.8,8],"E5(颱)":[1.65,8],"F1(颱)":[1.6125,8],"R0(颱)":[2.1,8],"R1(颱)":[1.8,8],"R2(颱)":[1.65,8],"R3(颱)":[1.5,8],"R4(颱)":[1.5,8],"R5(颱)":[1.2,8],"SA9(颱)":[1.05,8],"SB0(颱)":[2.1,8],"SB7(颱)":[1.6875,8],"SD7(颱)":[2.25,8],"SE5(颱)":[2.1,8],"SE7(颱)":[1.8,8],"SF4(颱)":[1.59,8],"TPN(颱)":[1.35,8],"大夜(颱)":[2.625,10],"化療審核(颱)":[1.8,8],"化療調配(颱)":[1.5,8],"臨床(颱)":[1.2,8],"藥庫(颱)":[1.2,8],"8 TPN/交車":[1.8,7.5],"8'-16' Chemo":[1.65,8],"★8-12 藥庫":[0.6,4],"8'-16' A0":[1.95,8],"8-16' 調劑":[1.2,8],"9-13 出院/磨粉":[0.6,4],"9-13 主管":[1.05,4],"11'-16交車":[1.0125,4.5],"9-17' 餐包":[0.4,8],"D1/藥庫":[0.3,8],"E8/E2":[0.5,8],"B4/B1":[0.45,8],"D4/仁愛之家":[0.45,8],"仁愛輕安/E1":[0.5,8],"B4/藥庫":[0.25,8],"D4/NH7":[0.45,8],"B4/代13-22E":[0.55,8],"D1/仁愛之家":[0.5,8],"D1/代13-22E":[0.5,8],"B4/BU7":[0.55,8],"D4/中藥支援":[0.55,8],"8'-12' E1":[0.3,4]};
+
+let pointMap = loadPM();
+
+function loadPM(){try{const s=localStorage.getItem('pm_v2');return s?JSON.parse(s):Object.assign({},BUILTIN_POINTS);}catch(e){return Object.assign({},BUILTIN_POINTS);}}
+function savePM(){try{localStorage.setItem('pm_v2',JSON.stringify(pointMap));}catch(e){}}
+function resetPoints(){if(confirm('確定重設為預設點值表？')){pointMap=Object.assign({},BUILTIN_POINTS);savePM();renderPointTable();}}
+
+// ===================== NAV =====================
+function nav(el, page){
+  document.querySelectorAll('.nav-item').forEach(i=>i.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+page).classList.add('active');
+  if(page==='points') renderPointTable();
+  if(page==='history') renderHistory();
+  if(page==='result') renderResultTable();
+}
+
+// ===================== FILE HANDLING =====================
+let parsedFile = null;
+let currentResults = null;
+let currentSpirit = [];
+let currentUnmatched = {}; // shift -> count
+let adjustments = {};
+
+function handleDrop(e){
+  e.preventDefault();
+  document.getElementById('dropzone').classList.remove('drag');
+  const f=e.dataTransfer.files[0];
+  if(f) processFile(f);
+}
+function handleFile(e){if(e.target.files[0]) processFile(e.target.files[0]);}
+
+function processFile(file){
+  const st=document.getElementById('upload-status');
+  st.className='status'; st.textContent='讀取中...';
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    try{
+      const wb=XLSX.read(ev.target.result,{type:'array',cellDates:true});
+      const sheetName=wb.SheetNames.find(s=>s.includes('確定版'))||wb.SheetNames.find(s=>s.includes('班表'))||wb.SheetNames[0];
+      const ws=wb.Sheets[sheetName];
+      const data=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});
+      const hdr=detectHeader(data);
+      if(!hdr){st.className='status err';st.textContent='❌ 找不到班表標題（姓名欄），請確認格式';return;}
+      parsedFile={data,fileName:file.name,sheetName,hdr};
+      showFileCard(file.name,sheetName,hdr,data);
+      st.className='status ok';st.textContent='✅ 讀取成功';
+    }catch(err){st.className='status err';st.textContent='❌ 讀取失敗：'+err.message;}
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function detectHeader(data){
+  // 策略1：找「日  期」或「日期」那列，下一列就是姓名列
+  for(let i=0;i<Math.min(20,data.length);i++){
+    for(let j=0;j<Math.min(8,data[i].length);j++){
+      const cell=String(data[i][j]||'').replace(/\s+/g,'').trim();
+      if(cell==='日期'){
+        const nameRow=i+1;
+        const nameCol=j;
+        // 從姓名列往右找班別結束欄（掃描上下幾列找「工時」標題）
+        let shiftEnd=nameCol+31; // 預設30天
+        for(let k=nameCol+1;k<Math.min(nameCol+40,data[nameRow].length);k++){
+          let found=false;
+          for(let sr=Math.max(0,nameRow-3);sr<=Math.min(nameRow+1,data.length-1);sr++){
+            const v=String((data[sr]&&data[sr][k])||'').replace(/[\s\n\r]/g,'');
+            if(v.includes('工時')||v.includes('OFF數')||v.includes('排班者')){found=true;break;}
+          }
+          if(found){shiftEnd=k;break;}
+        }
+        // 驗證下方有中文人名
+        let valid=false;
+        for(let vi=nameRow+1;vi<Math.min(nameRow+5,data.length);vi++){
+          const n=String(data[vi][nameCol]||'').trim();
+          if((n.match(/[\u4e00-\u9fff]/g)||[]).length>=2){valid=true;break;}
+        }
+        if(valid) return{nameRow,nameCol,shiftStart:nameCol+1,shiftEnd,hoursCol:shiftEnd};
+      }
+    }
+  }
+  // 策略2：找「姓名」欄
+  for(let i=0;i<Math.min(20,data.length);i++){
+    for(let j=0;j<Math.min(8,data[i].length);j++){
+      const cell=String(data[i][j]||'').trim();
+      if(cell==='姓名'||cell.includes('姓名')){
+        const nameCol=j;
+        let shiftEnd=nameCol+1;
+        for(let k=nameCol+1;k<data[i].length;k++){
+          const v=String(data[i][k]||'').trim();
+          if(v.includes('工時')||v.includes('OFF數')||v.includes('排班者')){shiftEnd=k;break;}
+          if(k>=nameCol+32){shiftEnd=k;break;}
+        }
+        let valid=false;
+        for(let vi=i+1;vi<Math.min(i+5,data.length);vi++){
+          const n=String(data[vi][nameCol]||'').trim();
+          if((n.match(/[\u4e00-\u9fff]/g)||[]).length>=2){valid=true;break;}
+        }
+        if(valid) return{nameRow:i,nameCol,shiftStart:nameCol+1,shiftEnd,hoursCol:shiftEnd};
+      }
+    }
+  }
+  return null;
+}
+
+function showFileCard(fileName,sheetName,hdr,data){
+  const days=hdr.shiftEnd-hdr.shiftStart;
+  let count=0;
+  for(let i=hdr.nameRow+1;i<data.length;i++){
+    const n=clean(String(data[i][hdr.nameCol]||''));
+    const ch=(n.match(/[\u4e00-\u9fff]/g)||[]).length;
+    if(n&&ch>=2&&n.length<=8) count++;
+    else if(count>2&&!n) break;
+  }
+  document.getElementById('file-meta').innerHTML=
+    `<span class="badge badge-blue" style="margin-right:8px">${fileName}</span>`+
+    `工作表：<b>${sheetName}</b> ｜ <b>${days}</b> 天 ｜ 約 <b>${count}</b> 人`;
+  document.getElementById('file-info-card').style.display='block';
+}
+
+function clearFile(){
+  parsedFile=null;
+  document.getElementById('file-info-card').style.display='none';
+  document.getElementById('upload-status').textContent='';
+  document.getElementById('fileInput').value='';
+}
+
+// ===================== LOOKUP =====================
+function clean(s){
+  s=String(s||'').replace(/\s+/g,' ').trim();
+  const skip=['nan','FALSE','False','false',''];
+  if(skip.includes(s)||['心','靈','洗','滌','快','樂','假'].includes(s)) return '';
+  return s;
+}
+
+function lookup(shift){
+  const s=shift.trim();
+  const s2=s.split('\n')[0].trim();
+  // 產生候選字串：原始、去掉★、加上★
+  const cands=[s,s2,s.replace(/★/g,''),s2.replace(/★/g,''),'★'+s,'★'+s2];
+  // 完全比對
+  for(const c of cands){if(c in pointMap)return pointMap[c];}
+  // 前綴最長比對（含去★版本）
+  let best=null,bestLen=0;
+  const tries=[s,s2,s.replace(/★/g,''),s2.replace(/★/g,'')];
+  for(const ts of tries){
+    for(const k in pointMap){
+      if(ts.startsWith(k)&&k.length>bestLen){best=k;bestLen=k.length;}
+      const kn=k.replace(/★/g,'');
+      if(kn&&ts.startsWith(kn)&&kn.length>bestLen){best=k;bestLen=kn.length;}
+    }
+  }
+  if(best)return pointMap[best];
+  return null;
+}
+
+// ===================== PARSE =====================
+const SPIRIT_WORDS=new Set(['心','靈','洗','滌','假','快','樂']);
+
+function parseAndGo(){
+  if(!parsedFile) return;
+  const {data,hdr}=parsedFile;
+  const rows=[];
+  const unmCount={}; // shift -> count
+  const spiritList=[];
+
+  // 日期列：往上找含日期的那列（日  期 row）
+  // XLSX.js 讀到的日期可能是 Date 物件、數字或字串
+  function parseDate(v){
+    if(!v&&v!==0) return null;
+    if(v instanceof Date&&!isNaN(v.getTime())) return v;
+    if(typeof v==='number'&&v>40000){
+      return new Date(Math.round((v-25569)*86400*1000));
+    }
+    const s=String(v).trim();
+    if(!s||s==='nan') return null;
+    const d=new Date(s);
+    return isNaN(d.getTime())?null:d;
+  }
+  function getDate(colIdx){
+    // 從姓名列往上掃，找第一個可以解析成日期的值
+    for(let r=hdr.nameRow-1;r>=0;r--){
+      if(!data[r]) continue;
+      const d=parseDate(data[r][colIdx]);
+      if(d) return d;
+    }
+    return null;
+  }
+  function fmtDate(d){
+    if(!d) return '?';
+    const y=d.getFullYear()-1911;
+    return `${y}/${d.getMonth()+1}/${d.getDate()}`;
+  }
+
+    // 判斷是否為真人名（必須有至少2個中文字，且非已知非人名關鍵字）
+  const NON_PERSON=new Set(['記事','排班者','on call','教學','工作點異動','日期','姓名','小計','合計','備註','說明']);
+  function isPersonName(s){
+    if(!s||s.length<2||s.length>8) return false;
+    if(NON_PERSON.has(s)) return false;
+    // 含非人名關鍵字
+    if(s.includes('排班')||s.includes('記事')||s.includes('合計')||s.includes('小計')) return false;
+    const chineseCount=(s.match(/[\u4e00-\u9fff]/g)||[]).length;
+    if(chineseCount<2) return false;
+    // 姓名不會含有數字
+    if(/\d/.test(s)) return false;
+    return true;
+  }
+
+  // 先掃描找出所有人名列的最後一筆位置，遇到連續2個非人名就停
+  let lastPersonRow=-1;
+  let nonPersonCount=0;
+  for(let i=hdr.nameRow+1;i<data.length;i++){
+    const n=clean(String(data[i][hdr.nameCol]||''));
+    if(isPersonName(n)){lastPersonRow=i;nonPersonCount=0;}
+    else{
+      nonPersonCount++;
+      if(nonPersonCount>=2&&lastPersonRow>0) break;
+    }
+  }
+  const dataEnd=lastPersonRow>=0?lastPersonRow+1:data.length;
+
+  for(let i=hdr.nameRow+1;i<dataEnd;i++){
+    const row=data[i];
+    const name=clean(String(row[hdr.nameCol]||''));
+    if(!isPersonName(name)) continue;
+    let totalPts=0,totalHrs=0;
+    const rowUnm=[];
+    let spiritStart=-1,spiritEnd=-1,spiritCount=0;
+    const spiritRanges=[];
+
+    for(let j=hdr.shiftStart;j<hdr.shiftEnd;j++){
+      const raw=String(row[j]||'').replace(/\s+/g,' ').trim();
+      const isSpirit=SPIRIT_WORDS.has(raw)||raw.includes('心靈洗滌')||raw.includes('洗滌假');
+      if(isSpirit){
+        if(spiritStart<0) spiritStart=j;
+        spiritEnd=j; spiritCount++;
+      } else {
+        if(spiritStart>=0&&spiritCount>=3) spiritRanges.push({startCol:spiritStart,endCol:spiritEnd});
+        spiritStart=-1; spiritEnd=-1; spiritCount=0;
+      }
+      const shift=clean(raw);
+      if(!shift||isSpirit) continue;
+      // 跳過純數字（工時欄）和星期文字
+      if(/^\d+(\.\d+)?$/.test(shift)) continue;
+      if(['一','二','三','四','五','六','日','nan'].includes(shift)) continue;
+      const res=lookup(shift);
+      if(res){totalPts+=res[0];totalHrs+=res[1];}
+      else{if(shift!=='OFF'){rowUnm.push(shift);unmCount[shift]=(unmCount[shift]||0)+1;}}
+    }
+    if(spiritStart>=0&&spiritCount>=3) spiritRanges.push({startCol:spiritStart,endCol:spiritEnd});
+    spiritRanges.forEach(({startCol,endCol})=>{
+      spiritList.push({name,range:`${fmtDate(getDate(startCol))} ~ ${fmtDate(getDate(endCol))}`,days:endCol-startCol+1});
+    });
+
+    rows.push({name,calcHours:parseFloat(totalHrs.toFixed(2)),totalPts:parseFloat(totalPts.toFixed(4)),unmatched:[...new Set(rowUnm)]});
+  }
+
+  currentResults=rows;
+  currentSpirit=spiritList;
+  adjustments={};
+  renderAdjustTable();
+
+  document.getElementById('step1').classList.add('done');
+  document.getElementById('step2').classList.add('active');
+
+  currentUnmatched=unmCount;
+  const unmKeys=Object.keys(unmCount);
+  if(unmKeys.length){
+    document.getElementById('warn-box').textContent='未匹配班別（計為0點）：'+unmKeys.slice(0,10).join('、')+(unmKeys.length>10?'…':'');
+  } else {
+    document.getElementById('warn-box').textContent='';
+  }
+
+  const btn=document.querySelector('[data-page=adjust]');
+  nav(btn,'adjust');
+}
+
+// ===================== ADJUST TABLE =====================
+function renderAdjustTable(){
+  if(!currentResults){document.getElementById('adjust-tbody').innerHTML='';return;}
+  document.getElementById('adjust-tbody').innerHTML=currentResults.map((r,i)=>{
+    const a=adjustments[r.name]||{add:0,sub:0};
+    const actual=(r.calcHours+(a.add||0)-(a.sub||0)).toFixed(1);
+    return`<tr>
+      <td style="color:var(--text3)">${i+1}</td>
+      <td class="td-name">${r.name}</td>
+      <td style="font-weight:600">${r.calcHours}</td>
+      <td><input class="input-sm adj-input" type="number" step="0.5" min="0" value="${a.add||''}" placeholder="0" oninput="setAdj('${r.name}','add',this.value,${i})"></td>
+      <td><input class="input-sm adj-input" type="number" step="0.5" min="0" value="${a.sub||''}" placeholder="0" oninput="setAdj('${r.name}','sub',this.value,${i})"></td>
+      <td id="actual-${i}" style="font-weight:600;color:var(--blue)">${actual}</td>
+    </tr>`;
+  }).join('');
+}
+
+function setAdj(name,field,val,i){
+  if(!adjustments[name]) adjustments[name]={add:0,sub:0};
+  adjustments[name][field]=parseFloat(val)||0;
+  const r=currentResults[i];
+  const a=adjustments[r.name];
+  const actual=(r.calcHours+(a.add||0)-(a.sub||0)).toFixed(1);
+  const el=document.getElementById('actual-'+i);
+  if(el) el.textContent=actual;
+}
+
+function goToResult(){
+  document.getElementById('step2').classList.add('done');
+  document.getElementById('step3').classList.add('active');
+  saveHistory();
+  const btn=document.querySelector('[data-page=result]');
+  nav(btn,'result');
+}
+
+// ===================== RESULT TABLE =====================
+function getFinalResults(){
+  if(!currentResults) return [];
+  return currentResults.map(r=>{
+    const a=adjustments[r.name]||{add:0,sub:0};
+    return{...r,add:a.add||0,sub:a.sub||0,
+      actualHours:parseFloat((r.calcHours+(a.add||0)-(a.sub||0)).toFixed(1))};
+  });
+}
+
+function renderResultTable(){
+  const res=getFinalResults();
+  if(!res.length){
+    document.getElementById('result-empty').style.display='block';
+    document.getElementById('stats-grid').style.display='none';
+    document.getElementById('result-card').style.display='none';
+    return;
+  }
+  document.getElementById('result-empty').style.display='none';
+
+  // Spirit leave stats
+  const sc=document.getElementById('spirit-card');
+  const stbody=document.getElementById('spirit-tbody');
+  if(currentSpirit&&currentSpirit.length>0){
+    sc.style.display='block';
+    document.getElementById('spirit-count-label').textContent=`本月共 ${currentSpirit.length} 人次請假`;
+    stbody.innerHTML=currentSpirit.map((s,i)=>`<tr>
+      <td style="color:var(--text3)">${i+1}</td>
+      <td style="font-weight:600">${s.name}</td>
+      <td><span class="badge badge-green">${s.range}</span></td>
+      <td>${s.days} 天</td>
+    </tr>`).join('');
+  } else {
+    sc.style.display='none';
+  }
+
+  // Unmatched summary
+  const uc=document.getElementById('unmatched-card');
+  const utbody=document.getElementById('unmatched-tbody');
+  const unmKeys=Object.keys(currentUnmatched||{}).sort((a,b)=>(currentUnmatched[b]||0)-(currentUnmatched[a]||0));
+  if(unmKeys.length>0){
+    uc.style.display='block';
+    utbody.innerHTML=unmKeys.map((k,i)=>`<tr>
+      <td style="color:var(--text3)">${i+1}</td>
+      <td style="font-family:monospace;font-weight:600;color:var(--amber)">${k}</td>
+      <td><span class="badge badge-amber">${currentUnmatched[k]} 次</span></td>
+      <td><button class="btn" style="font-size:11px;padding:3px 8px" onclick="quickAddShift(${JSON.stringify(k)})">快速新增</button></td>
+    </tr>`).join('');
+  } else {
+    uc.style.display='none';
+  }
+  document.getElementById('stats-grid').style.display='grid';
+  document.getElementById('result-card').style.display='block';
+
+  const total=res.reduce((a,r)=>a+r.totalPts,0);
+  const avg=total/res.length;
+  const maxR=res.reduce((a,b)=>b.totalPts>a.totalPts?b:a);
+  document.getElementById('s-count').textContent=res.length;
+  document.getElementById('s-total').textContent=total.toFixed(2);
+  document.getElementById('s-avg').textContent=avg.toFixed(2);
+  document.getElementById('s-max').textContent=maxR.totalPts.toFixed(2);
+  document.getElementById('s-max-name').textContent=maxR.name;
+
+  const fn=parsedFile?parsedFile.fileName:'';
+  document.getElementById('result-meta').textContent=fn?`${fn} ｜ 共 ${res.length} 人`:'';
+
+  const q=(document.getElementById('search-person').value||'').toLowerCase();
+  const filtered=res.filter(r=>!q||r.name.includes(q));
+
+  document.getElementById('result-tbody').innerHTML=filtered.map((r,i)=>{
+    return`<tr>
+      <td style="color:var(--text3)">${i+1}</td>
+      <td class="td-name">${r.name}</td>
+      <td style="font-weight:600">${r.calcHours}</td>
+      <td>${r.add||'—'}</td>
+      <td>${r.sub||'—'}</td>
+      <td style="font-weight:700;color:var(--blue)">${r.actualHours}</td>
+      <td class="td-pts">${r.totalPts.toFixed(4)}</td>
+      <td>${r.unmatched.length?r.unmatched.slice(0,4).map(u=>`<span class="tag">${u}</span>`).join('')+(r.unmatched.length>4?`<span class="tag">+${r.unmatched.length-4}</span>`:''): '<span style="color:var(--text3);font-size:12px">✓</span>'}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ===================== EXPORT =====================
+function exportCSV(){
+  const res=getFinalResults();
+  if(!res.length) return;
+  const rows=[['姓名','計算工時(h)','積加時數(h)','積減時數(h)','確實上班時數(h)','月總點值']];
+  res.forEach(r=>rows.push([r.name,r.calcHours,r.add,r.sub,r.actualHours,r.totalPts.toFixed(4)]));
+  const csv=rows.map(r=>r.map(v=>`"${v}"`).join(',')).join('\n');
+  dl('\uFEFF'+csv,'藥師績效點值.csv','text/csv;charset=utf-8');
+}
+
+function exportExcel(){
+  const res=getFinalResults();
+  if(!res.length) return;
+  const wb=XLSX.utils.book_new();
+  const aoa=[['姓名','計算工時(h)','積加時數(h)','積減時數(h)','確實上班時數(h)','月總點值']];
+  res.forEach(r=>aoa.push([r.name,r.calcHours,r.add,r.sub,r.actualHours,parseFloat(r.totalPts.toFixed(4))]));
+  const ws=XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols']=[{wch:12},{wch:12},{wch:12},{wch:16},{wch:12},{wch:12},{wch:14},{wch:12}];
+  XLSX.utils.book_append_sheet(wb,'點值時數',ws);
+  const fn=parsedFile?parsedFile.fileName.replace(/\.[^.]+$/,''):'藥師績效';
+  XLSX.writeFile(wb,fn+'_點值時數.xlsx');
+}
+
+function dl(content,name,type){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([content],{type}));
+  a.download=name;a.click();
+}
+
+// ===================== POINT TABLE =====================
+function goAddPoints(){
+  document.querySelector('[data-page=points]').click();
+}
+
+function quickAddShift(shift){
+  document.querySelector('[data-page=points]').click();
+  setTimeout(()=>{
+    document.getElementById('new-shift').value=shift;
+    document.getElementById('new-shift').focus();
+  },100);
+}
+
+function renderPointTable(){
+  const q=(document.getElementById('search-shift').value||'').toLowerCase();
+  const keys=Object.keys(pointMap).filter(k=>!q||k.toLowerCase().includes(q));
+  document.getElementById('pt-count').textContent=`${keys.length} / ${Object.keys(pointMap).length} 筆`;
+  document.getElementById('point-list').innerHTML=keys.map(k=>`
+    <div class="pt-row">
+      <span style="font-size:13px;word-break:break-all">${k}</span>
+      <input class="input-sm" type="number" value="${pointMap[k][0]}" step="0.0001" min="0"
+        onchange="pointMap['${k.replace(/'/g,"\\'")}'][0]=+this.value;savePM()">
+      <input class="input-sm" type="number" value="${pointMap[k][1]}" step="0.5" min="0"
+        onchange="pointMap['${k.replace(/'/g,"\\'")}'][1]=+this.value;savePM()">
+      <button class="del-btn" onclick="delShift(${JSON.stringify(k)})">✕</button>
+    </div>`).join('');
+}
+
+function addShift(){
+  const k=document.getElementById('new-shift').value.trim();
+  const p=parseFloat(document.getElementById('new-pts').value)||0;
+  const h=parseFloat(document.getElementById('new-hrs').value)||0;
+  if(!k){alert('請填入班別名稱');return;}
+  pointMap[k]=[p,h];savePM();
+  document.getElementById('new-shift').value='';
+  document.getElementById('new-pts').value='';
+  document.getElementById('new-hrs').value='';
+  renderPointTable();
+}
+
+function delShift(k){delete pointMap[k];savePM();renderPointTable();}
+
+function exportPoints(){
+  dl(JSON.stringify(pointMap,null,2),'點值表.json','application/json');
+}
+
+function importPoints(e){
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=ev=>{try{const m=JSON.parse(ev.target.result);Object.assign(pointMap,m);savePM();renderPointTable();alert('匯入成功 '+Object.keys(m).length+' 筆');}catch(err){alert('匯入失敗：'+err.message);}};
+  r.readAsText(f);
+}
+
+// ===================== HISTORY =====================
+function saveHistory(){
+  if(!currentResults) return;
+  try{
+    const res=getFinalResults();
+    const hist=JSON.parse(localStorage.getItem('ph_hist')||'[]');
+    hist.unshift({
+      meta:{fileName:parsedFile?.fileName,date:new Date().toLocaleString('zh-TW')},
+      summary:{count:res.length,total:res.reduce((a,r)=>a+r.totalPts,0).toFixed(2),avg:(res.reduce((a,r)=>a+r.totalPts,0)/res.length).toFixed(2)},
+      results:res
+    });
+    localStorage.setItem('ph_hist',JSON.stringify(hist.slice(0,12)));
+  }catch(e){}
+}
+
+function renderHistory(){
+  const hist=JSON.parse(localStorage.getItem('ph_hist')||'[]');
+  const el=document.getElementById('history-list');
+  if(!hist.length){el.innerHTML='<div class="empty"><div class="empty-icon">🗂</div><div class="empty-text">尚無紀錄</div></div>';return;}
+  el.innerHTML=hist.map((h,i)=>`
+    <div class="hist-row">
+      <div>
+        <div class="hist-name">${h.meta.fileName||'未知檔案'}</div>
+        <div class="hist-meta">${h.meta.date} ｜ ${h.summary.count} 人 ｜ 點值合計 <b>${h.summary.total}</b> ｜ 平均 ${h.summary.avg}</div>
+      </div>
+      <div class="btn-row">
+        <button class="btn" onclick="loadHist(${i})">載入</button>
+        <button class="btn" onclick="dlHistExcel(${i})">匯出 Excel</button>
+      </div>
+    </div>`).join('');
+}
+
+function loadHist(i){
+  const hist=JSON.parse(localStorage.getItem('ph_hist')||'[]');
+  if(!hist[i]) return;
+  currentResults=hist[i].results.map(r=>({...r,unmatched:r.unmatched||[]}));
+  adjustments={};
+  hist[i].results.forEach(r=>{adjustments[r.name]={add:r.add||0,sub:r.sub||0};});
+  const btn=document.querySelector('[data-page=result]');
+  nav(btn,'result');
+}
+
+function dlHistExcel(i){
+  const hist=JSON.parse(localStorage.getItem('ph_hist')||'[]');
+  if(!hist[i]) return;
+  const res=hist[i].results;
+  const wb=XLSX.utils.book_new();
+  const aoa=[['姓名','計算工時(h)','積加時數(h)','積減時數(h)','確實上班時數(h)','月總點值']];
+  res.forEach(r=>aoa.push([r.name,r.calcHours,r.add||0,r.sub||0,r.actualHours,parseFloat((r.totalPts||0).toFixed(4))]));
+  const ws=XLSX.utils.aoa_to_sheet(aoa);
+  XLSX.utils.book_append_sheet(wb,'點值時數',ws);
+  XLSX.writeFile(wb,(hist[i].meta.fileName||'藥師績效').replace(/\.[^.]+$/,'')+'_點值時數.xlsx');
+}
+
+// Init
+renderPointTable();
+</script>
+</body>
+</html>
